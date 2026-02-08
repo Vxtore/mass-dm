@@ -53,7 +53,6 @@ if not config:
     exit(1)
 
 dm_history = load_dm_history()
-members_data = load_members()
 
 # Bot setup - using server members intent
 intents = discord.Intents.default()
@@ -79,19 +78,26 @@ async def get_filtered_members(guild, status_filter):
     members = []
     
     try:
-        # Get member IDs from members.json
+        # Reload member IDs from members.json to use latest scraped IDs
+        members_data = load_members()
         member_ids = members_data.get('member_ids', [])
         
         if not member_ids:
             logger.error("No member_ids in members.json")
             return []
         
-        for member_id in member_ids:
+        for raw_member_id in member_ids:
+            try:
+                member_id = int(raw_member_id)
+            except (TypeError, ValueError):
+                logger.warning(f"Invalid member ID in members.json: {raw_member_id}")
+                continue
+            
             try:
                 member = await guild.fetch_member(member_id)
                 
-                # Delay between member fetches to avoid rate limiting
-                await asyncio.sleep(3)
+                # Small delay between member fetches to avoid rate limiting
+                await asyncio.sleep(random.uniform(0.4, 1.0))
                 
                 # Skip bots
                 if member.bot:
@@ -187,11 +193,13 @@ async def auto_start_mass_dm():
     embed = create_embed()
     button_view = DMButtonView()
     
-    # Send DMs with 2 second delay between each DM
+    # Send DMs with random delay between each DM
     for index, member in enumerate(members):
         try:
-            # 2 second delay before each DM
-            await asyncio.sleep(2)
+            # Random delay before each DM (1-70 seconds)
+            delay_seconds = random.randint(1, 70)
+            logger.info(f"Waiting {delay_seconds}s before DMing {member} ({member.id})")
+            await asyncio.sleep(delay_seconds)
             
             # Send DM
             try:
